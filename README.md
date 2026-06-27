@@ -1,36 +1,84 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# ATS Resume Scorer & Generator
 
-## Getting Started
+Aplicación web para **puntuar currículums contra filtros ATS** (Applicant Tracking Systems
+como Workday, Greenhouse, Lever), descubrir keywords faltantes frente a una oferta, y
+**generar un CV optimizado y descargable** con texto seleccionable (requisito core de ATS).
 
-First, run the development server:
+Construida con Next.js 16, TypeScript, Tailwind y OpenAI.
+
+## Features
+
+1. **Subir y puntuar** — Sube un CV en PDF o DOCX y obtén:
+   - Un **score 0-100** con desglose por categoría (estructura, contacto, formato, longitud,
+     verbos de acción, métricas, keywords técnicas).
+   - **Recomendaciones priorizadas** por impacto (alto/medio/bajo).
+2. **Match con job description** — Pega una oferta y ve qué keywords del puesto tiene tu CV
+   y cuáles le faltan, con un % de cobertura.
+3. **Generar CV ATS** — Editor por secciones que produce un PDF de una sola columna,
+   fuente estándar y orden de lectura lineal: legible al 100% por cualquier ATS.
+
+## Cómo funciona el score (híbrido)
+
+| Capa | Peso | Qué hace |
+|---|---|---|
+| **Reglas locales** (`lib/ats-rules.ts`) | 60% | Determinístico, gratis e instantáneo. Detecta secciones, contacto parseable, texto corrupto (señal de PDF en columnas/imagen), longitud, verbos de acción, métricas y tecnologías. |
+| **OpenAI** (`lib/openai.ts`) | 40% | `gpt-4o-mini` da feedback cualitativo y un score. **Opcional**: sin API key la app sigue funcionando solo con reglas. |
+
+`finalScore = round(rulesScore * 0.6 + aiScore * 0.4)`
+
+## Stack
+
+- **Next.js 16** (App Router, Turbopack) + TypeScript + Tailwind CSS
+- **unpdf** — parsing de PDF en serverless (cero dependencias nativas, funciona en Vercel)
+- **mammoth** — extracción de texto de .docx
+- **@react-pdf/renderer** — generación de PDF con texto seleccionable (no imágenes)
+- **openai** — análisis con IA (`gpt-4o-mini`)
+
+## Desarrollo local
 
 ```bash
+npm install
+cp .env.example .env.local   # añade tu OPENAI_API_KEY (opcional)
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Abre http://localhost:3000
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+> Sin `OPENAI_API_KEY` la app funciona con el score de reglas locales y desactiva el
+> feedback de IA (degradación elegante).
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+## Deploy en Vercel
 
-## Learn More
+1. Sube el repo a GitHub e impórtalo en Vercel.
+2. Añade la variable de entorno `OPENAI_API_KEY` en el dashboard de Vercel.
+3. Deploy. Las rutas API corren en el runtime de Node (no Edge).
 
-To learn more about Next.js, take a look at the following resources:
+> Nota: Vercel limita el payload serverless a **4.5MB**. La app valida el tamaño del
+> archivo en el cliente antes de subir.
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+## Estructura
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+```
+app/
+  page.tsx                 # UI con tabs (Subir/puntuar · Generar)
+  api/parse/route.ts       # archivo -> texto (unpdf / mammoth)
+  api/score/route.ts       # texto (+ job desc) -> score híbrido
+  api/generate-pdf/route.tsx  # datos -> PDF ATS-safe (react-pdf)
+components/
+  analyzer.tsx             # flujo subir -> puntuar -> resultados
+  score-card.tsx           # score circular + desglose
+  recommendations-list.tsx # fortalezas + recomendaciones
+  cv-editor.tsx            # editor por secciones -> descarga PDF
+lib/
+  ats-rules.ts             # reglas determinísticas (60% del score)
+  keyword-match.ts         # extracción y match de keywords
+  openai.ts                # cliente + prompt de IA (JSON output)
+  pdf-template.tsx         # plantilla react-pdf ATS-safe
+  types.ts                 # tipos compartidos
+```
 
-## Deploy on Vercel
+## Limitaciones (MVP)
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+- **PDFs escaneados** (solo imagen): `unpdf` devuelve texto vacío; la app lo detecta y avisa,
+  pero no hace OCR.
+- **Sin persistencia**: no hay login ni historial guardado (por diseño en el MVP).
