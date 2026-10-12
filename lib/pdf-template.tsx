@@ -146,8 +146,8 @@ function Section({
     theme.sectionStyle === "filled" ? styles.sectionFilled :
     styles.sectionUnderline;
   return (
-    <View wrap={false}>
-      <Text style={headerStyle}>{title}</Text>
+    <View>
+      <Text style={headerStyle} minPresenceAhead={24}>{title}</Text>
       {children}
     </View>
   );
@@ -180,8 +180,8 @@ export function ResumePDF({
     data.email,
     data.phone,
     data.location,
-    data.linkedin && `linkedin.com/in/${data.linkedin}`,
-    data.github && `github.com/${data.github}`,
+    data.linkedin && (/^(?:https?:\/\/)?(?:www\.)?linkedin\.com\//i.test(data.linkedin) ? data.linkedin : `linkedin.com/in/${data.linkedin}`),
+    data.github && (/^(?:https?:\/\/)?(?:www\.)?github\.com\//i.test(data.github) ? data.github : `github.com/${data.github}`),
   ].filter(Boolean);
 
   return (

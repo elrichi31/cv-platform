@@ -47,6 +47,43 @@ Abre http://localhost:3000
 > Sin `OPENAI_API_KEY` la app funciona con el score de reglas locales y desactiva el
 > feedback de IA (degradación elegante).
 
+## Deploy en Dokploy (Dockerfile)
+
+El Dockerfile usa Node 24, build multi-etapa y salida standalone de Next.js.
+La imagen ejecuta el servidor de producción como usuario no root e incluye
+los assets estáticos y un healthcheck HTTP. No requiere una base de datos ni
+un volumen persistente: los documentos se editan localmente en el navegador.
+
+En una aplicación de Dokploy configura:
+
+- Repositorio: `elrichi31/cv-platform`.
+- Rama: `main`.
+- Build Path: `/` (raíz del repositorio).
+- Docker Context Path: `.`.
+- Docker Build Stage: vacío (usa la etapa final `runner`).
+- Build Type: `Dockerfile`.
+- Dockerfile Path: `Dockerfile`.
+- Puerto del dominio: `3000`; configura el dominio y HTTPS en Dokploy.
+- Variable opcional de runtime: `OPENAI_API_KEY`. Sin ella funcionan el editor,
+  la exportación PDF y el análisis por reglas; no se ejecuta el análisis con IA.
+
+No copies `.env.local` ni claves en el Dockerfile o en argumentos de build.
+No es necesario publicar el puerto del contenedor directamente al host.
+El build necesita acceso a npm y Google Fonts; la aplicación usa `next/font`
+para descargar e incluir las fuentes durante la compilación.
+
+Prueba manual de la imagen, en una máquina con Docker disponible:
+
+```bash
+docker build -t cv-platform .
+docker run --rm -p 3000:3000 cv-platform
+# Opcional: añade --env-file .env.local antes del nombre de la imagen.
+```
+
+Validación local: `npm test`, `npm run lint` y `npm run build`.
+En producción los cambios no se guardan automáticamente: descarga el `.tex`.
+La sintaxis del editor de código es simplificada, no compila LaTeX completo.
+
 ## Deploy en Vercel
 
 1. Sube el repo a GitHub e impórtalo en Vercel.
