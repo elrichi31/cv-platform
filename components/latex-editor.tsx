@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Code2, Download, FileText, Upload, BookOpen, LoaderCircle, Check, AlertCircle } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { parseLatexCV, MAX_SOURCE_LENGTH } from "@/lib/latex-cv";
+import { isLatexDocument } from "@/lib/latex-format";
 import { SAMPLE_SOURCE, SYNTAX_GUIDE } from "@/lib/latex-example";
 import { TEMPLATES, type CVData, type TemplateId } from "@/lib/types";
 import { cn } from "@/lib/utils";
@@ -53,8 +54,9 @@ export function LatexEditor({ initialSource = SAMPLE_SOURCE }: { initialSource?:
   const controller = useRef<AbortController | null>(null);
   const version = useRef(0);
   const result = useMemo(() => parseLatexCV(source), [source]);
-  const valid = result.errors.length === 0;
-  const filename = `CV_${result.data.fullName.replace(/[^\p{L}\p{N}-]/gu, "_") || "documento"}`;
+  const nativeLatex = isLatexDocument(source);
+  const valid = nativeLatex || result.errors.length === 0;
+  const filename = nativeLatex ? "CV_documento" : `CV_${result.data.fullName.replace(/[^\p{L}\p{N}-]/gu, "_") || "documento"}`;
 
   useEffect(() => () => { controller.current?.abort(); version.current++; }, []);
   useEffect(() => () => { if (pdfUrl) URL.revokeObjectURL(pdfUrl); }, [pdfUrl]);
@@ -68,14 +70,14 @@ export function LatexEditor({ initialSource = SAMPLE_SOURCE }: { initialSource?:
     if (!file) return;
     const current = version.current;
     setError("");
-    if (!/\.(tex|txt)$/i.test(file.name)) { setError("Selecciona un archivo .tex o .txt con la sintaxis simplificada."); return; }
+    if (!/\.(tex|txt)$/i.test(file.name)) { setError("Selecciona un archivo .tex o .txt."); return; }
     if (file.size > MAX_SOURCE_LENGTH * 4) { setError("El archivo es demasiado grande. El límite es 50.000 caracteres."); return; }
     try {
       const value = await file.text();
       if (current !== version.current) { setError("El código cambió durante la importación. Vuelve a seleccionar el archivo."); return; }
       if (value.length > MAX_SOURCE_LENGTH) { setError("El documento supera los 50.000 caracteres."); return; }
       if (source !== initialSource && !window.confirm("¿Reemplazar el código actual por el archivo? Descarga el .tex primero si quieres conservarlo.")) return;
-      updateSource(value); setNotice("Archivo importado. Revisa los errores antes de exportar.");
+      updateSource(value); setNotice(isLatexDocument(value) ? "LaTeX importado. Usa Compilar PDF para ver el resultado." : "Archivo importado. Revisa los errores antes de exportar.");
     } catch { setError("No se pudo leer el archivo. Intenta seleccionarlo de nuevo."); }
   }
 
@@ -113,25 +115,25 @@ export function LatexEditor({ initialSource = SAMPLE_SOURCE }: { initialSource?:
         <Button disabled={!valid || !!busy} onClick={() => void createPDF("export")}>{busy === "export" ? <LoaderCircle className="animate-spin" /> : <Download />}Exportar PDF</Button>
       </div>
     </div>
-    {(error || notice) && <p className={cn("mx-5 mb-4 text-sm sm:mx-8", error ? "text-destructive" : "text-muted-foreground")} role={error ? "alert" : "status"}>{error || notice}</p>}
+    {(error || notice) && <p className={cn("mx-5 mb-4 whitespace-pre-line text-sm sm:mx-8", error ? "text-destructive" : "text-muted-foreground")} role={error ? "alert" : "status"}>{error || notice}</p>}
     <div className="flex gap-1 border-b border-border px-5 pb-3 lg:hidden" role="tablist" aria-label="Área de trabajo">
       {([['code', 'Código'], ['preview', 'Vista previa']] as const).map(([view, label]) => <Button key={view} variant="ghost" role="tab" aria-selected={mobileView === view} aria-controls={`cv-${view}`} className={mobileView === view ? "bg-accent text-foreground" : ""} onClick={() => setMobileView(view)}>{view === "code" ? <Code2 /> : <FileText />}{label}</Button>)}
     </div>
     <div className="editor-grid">
       <section id="cv-code" className={cn("source-panel", mobileView !== "code" && "hidden lg:flex")} aria-label="Editor de código">
-        <div className="panel-toolbar"><label htmlFor="cv-source" className="flex items-center gap-2 text-sm font-medium"><Code2 className="size-4 text-muted-foreground" />Código del CV</label><span className="text-xs text-muted-foreground">Sintaxis simplificada</span></div>
+        <div className="panel-toolbar"><label htmlFor="cv-source" className="flex items-center gap-2 text-sm font-medium"><Code2 className="size-4 text-muted-foreground" />Código del CV</label><span className="text-xs text-muted-foreground">{nativeLatex ? "LaTeX real · Tectonic" : "Sintaxis simplificada"}</span></div>
         <textarea id="cv-source" value={source} onChange={e => updateSource(e.target.value)} maxLength={MAX_SOURCE_LENGTH} spellCheck={false} autoCapitalize="off" autoCorrect="off" aria-invalid={!valid} aria-describedby="syntax-status" className="source-input" />
         <div id="syntax-status" className="syntax-status" aria-live="polite">
-          {valid ? <span className="flex items-center gap-2 text-success"><Check className="size-3.5" />Sintaxis válida</span> : <span className="flex items-center gap-2 text-destructive"><AlertCircle className="size-3.5" />{result.errors.length} {result.errors.length === 1 ? "error" : "errores"}</span>}
+          {valid ? <span className="flex items-center gap-2 text-success"><Check className="size-3.5" />{nativeLatex ? "Documento LaTeX · pendiente de compilar" : "Sintaxis válida"}</span> : <span className="flex items-center gap-2 text-destructive"><AlertCircle className="size-3.5" />{result.errors.length} {result.errors.length === 1 ? "error" : "errores"}</span>}
           <span>{source.length.toLocaleString("es")} / 50.000</span>
         </div>
         {!valid && <ul className="syntax-errors" role="alert">{result.errors.map((item, i) => <li key={i}>Línea {item.line}: {item.message}</li>)}</ul>}
-        <details className="syntax-guide"><summary><BookOpen className="size-4" />Guía de sintaxis</summary><p>Este formato no compila LaTeX completo. No admite paquetes ni plantillas de Overleaf. El PDF usa la plantilla elegida.</p><dl>{SYNTAX_GUIDE.map(([command, description]) => <div key={command}><dt><code>{command}</code></dt><dd>{description}</dd></div>)}</dl></details>
+        <details className="syntax-guide"><summary><BookOpen className="size-4" />Guía de sintaxis</summary><p>Los documentos con {"\\documentclass"} se compilan con Tectonic y conservan su diseño. Importa un .tex autónomo: todavía no se pueden adjuntar imágenes, clases personalizadas ni otros archivos de un proyecto. Sin {"\\documentclass"}, se usa el formato simplificado y la plantilla elegida.</p><a href="/ejemplo-latex.tex" download className="text-sm text-primary underline">Descargar ejemplo .tex</a>{!nativeLatex && <dl>{SYNTAX_GUIDE.map(([command, description]) => <div key={command}><dt><code>{command}</code></dt><dd>{description}</dd></div>)}</dl>}</details>
       </section>
       <section id="cv-preview" className={cn("preview-panel", mobileView !== "preview" && "hidden lg:flex")} aria-label="Vista previa">
-        <div className="panel-toolbar flex-wrap"><label className="flex items-center gap-2 text-sm" htmlFor="cv-template">Plantilla<select id="cv-template" value={template} onChange={e => { invalidate(); setTemplate(e.target.value as TemplateId); }} className="template-select">{TEMPLATES.map(t => <option key={t.id} value={t.id}>{t.name}</option>)}</select></label><Button variant="ghost" disabled={!valid || !!busy} onClick={() => void createPDF("preview")}>{busy === "preview" ? <LoaderCircle className="animate-spin" /> : <FileText />}Ver PDF</Button></div>
+        <div className="panel-toolbar flex-wrap">{nativeLatex ? <span className="text-xs text-muted-foreground">El diseño lo define tu archivo .tex</span> : <label className="flex items-center gap-2 text-sm" htmlFor="cv-template">Plantilla<select id="cv-template" value={template} onChange={e => { invalidate(); setTemplate(e.target.value as TemplateId); }} className="template-select">{TEMPLATES.map(t => <option key={t.id} value={t.id}>{t.name}</option>)}</select></label>}<Button variant="ghost" disabled={!valid || !!busy} onClick={() => void createPDF("preview")}>{busy === "preview" ? <LoaderCircle className="animate-spin" /> : <FileText />}{nativeLatex ? "Compilar PDF" : "Ver PDF"}</Button></div>
         <div className="preview-content">
-          {pdfUrl ? <><p className="preview-note">PDF exacto. Si tu navegador no lo muestra, usa Exportar PDF.</p><iframe src={pdfUrl} title="Vista previa del PDF generado" className="pdf-frame" /></> : <><p className="preview-note">Vista de lectura en vivo · Usa Ver PDF para revisar la paginación y el diseño final.</p>{valid ? <ReadingPreview data={result.data} template={template} /> : <div className="preview-empty"><FileText className="size-7 text-muted-foreground" /><h2 className="mt-4 font-medium">Tu CV aparecerá aquí</h2><p className="mt-2 max-w-xs text-sm text-muted-foreground">Corrige los errores del código para recuperar la vista previa y exportar.</p></div>}</>}
+          {pdfUrl ? <><p className="preview-note">PDF exacto. Si tu navegador no lo muestra, usa Exportar PDF.</p><iframe src={pdfUrl} title="Vista previa del PDF generado" className="pdf-frame" /></> : nativeLatex ? <div className="preview-empty"><FileText className="size-7 text-muted-foreground" /><h2 className="mt-4 font-medium">Compila tu documento LaTeX</h2><p className="mt-2 max-w-xs text-sm text-muted-foreground">Usa Compilar PDF para ver el diseño original. La primera compilación puede tardar mientras se descargan los paquetes.</p></div> : <><p className="preview-note">Vista de lectura en vivo · Usa Ver PDF para revisar la paginación y el diseño final.</p>{valid ? <ReadingPreview data={result.data} template={template} /> : <div className="preview-empty"><FileText className="size-7 text-muted-foreground" /><h2 className="mt-4 font-medium">Tu CV aparecerá aquí</h2><p className="mt-2 max-w-xs text-sm text-muted-foreground">Corrige los errores del código para recuperar la vista previa y exportar.</p></div>}</>}
         </div>
       </section>
     </div>

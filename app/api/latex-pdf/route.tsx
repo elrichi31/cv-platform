@@ -1,4 +1,6 @@
 import { renderToBuffer } from "@react-pdf/renderer";
+import { isLatexDocument } from "@/lib/latex-format";
+import { compileLatex, LatexCompileError } from "@/lib/latex-engine";
 import { parseLatexCV, MAX_SOURCE_LENGTH } from "@/lib/latex-cv";
 import { ResumePDF } from "@/lib/pdf-template";
 import { DEFAULT_TEMPLATE, TEMPLATES, type TemplateId } from "@/lib/types";
@@ -35,6 +37,18 @@ export async function POST(request: Request) {
   }
   if (payload.source.length > MAX_SOURCE_LENGTH) {
     return Response.json({ error: "El documento supera los 50.000 caracteres." }, { status: 413 });
+  }
+  if (isLatexDocument(payload.source)) {
+    try {
+      const buffer = await compileLatex(payload.source);
+      return new Response(new Uint8Array(buffer), { headers: {
+        "Content-Type": "application/pdf",
+        "Content-Disposition": "attachment; filename=\"CV.pdf\"",
+        "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff",
+      } });
+    } catch (error) {
+      return Response.json({ error: error instanceof LatexCompileError ? error.message : "Error al generar el PDF con Tectonic." }, { status: error instanceof LatexCompileError ? error.status : 500 });
+    }
   }
   const template = "template" in payload ? payload.template : DEFAULT_TEMPLATE;
   if (!TEMPLATES.some(t => t.id === template)) {

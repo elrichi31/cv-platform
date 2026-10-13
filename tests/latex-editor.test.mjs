@@ -22,3 +22,14 @@ test('shows line errors and disables PDF export for invalid source', () => {
   assert.match(html, /<button[^>]*disabled=""[^>]*>[^]*?Exportar PDF/);
   assert.ok(html.includes('role="alert"'));
 });
+
+test('accepts native tex in the editor without simplified-parser errors', () => {
+  const source = String.raw`\documentclass{article}\begin{document}Ana\end{document}`;
+  const html = renderToStaticMarkup(React.createElement(LatexEditor, { initialSource: source }));
+  assert.ok(html.includes('LaTeX real · Tectonic'));
+  assert.ok(!html.includes('no está soportado'));
+  assert.ok(html.includes('Compilar PDF'));
+  assert.ok(html.includes('El diseño lo define tu archivo .tex'));
+  const exportButton = html.match(/<button[^>]*>[^<]*(?:<[^]*?)?Exportar PDF<\/button>/g)?.find(s => s.includes('Exportar PDF'));
+  assert.ok(exportButton && !exportButton.includes('disabled=""'));
+});

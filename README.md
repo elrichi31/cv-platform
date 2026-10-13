@@ -82,7 +82,32 @@ docker run --rm -p 3000:3000 cv-platform
 
 Validación local: `npm test`, `npm run lint` y `npm run build`.
 En producción los cambios no se guardan automáticamente: descarga el `.tex`.
-La sintaxis del editor de código es simplificada, no compila LaTeX completo.
+La imagen incluye Tectonic 0.15.0 (amd64/arm64) y precarga los paquetes del
+archivo `/ejemplo-latex.tex`. Puede descargar paquetes adicionales al compilar,
+por lo que requiere acceso saliente a los servidores del bundle de Tectonic.
+Opcionalmente monta un volumen en `/app/.cache` para conservar la caché entre
+recreaciones del contenedor; debe ser escribible por UID/GID 1001.
+
+## Importación de LaTeX real
+
+Importa un `.tex` UTF-8 con `\\documentclass`: el editor detecta el formato,
+compila con Tectonic y muestra/descarga el PDF con el diseño del documento.
+No aplica las plantillas del editor por campos a documentos completos.
+Sin `\\documentclass`, mantiene la sintaxis simplificada y su vista de lectura.
+Puedes descargar un documento de ejemplo en `/ejemplo-latex.tex`.
+
+Actualmente admite un solo archivo autónomo, no ZIP, imágenes, `.bib`, `.cls`
+ni proyectos multiarchivo. La compatibilidad depende del bundle de paquetes de
+Tectonic; no garantiza compatibilidad con cualquier proyecto de Overleaf o LuaLaTeX.
+La compilación tiene límite de 90 segundos y 50.000 caracteres por documento.
+Se usa `--untrusted`, pero aún no hay aislamiento dedicado por compilación ni
+límites globales de concurrencia: úsalo como prototipo privado, no como servicio
+público endurecido.
+
+En desarrollo instala Tectonic 0.15.0 y ponlo en PATH o define `TECTONIC_PATH`
+con la ruta absoluta al ejecutable. Los tests de integración necesitan el motor.
+En Docker ya viene instalado. La compilación nativa no está preparada para el
+runtime serverless de Vercel; usa Dokploy/Docker para esta función.
 
 ## Deploy en Vercel
 
